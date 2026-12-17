@@ -80,27 +80,22 @@ function generateRulerMarks() {
 generateRulerMarks();
 
 
-// --- 5. Przycisk ukrywania edytora (Aktualizacja z Icons8) ---
+// --- 5. Przycisk ukrywania edytora ---
 toggleEditorButton.addEventListener('click', () => {
     const isHidden = editorPanel.classList.toggle('hidden');
     resizer.classList.toggle('hidden');
     previewPanel.classList.toggle('full-width');
-
-    // Pobieramy obrazek wewnątrz przycisku
-    const iconImg = toggleEditorButton.querySelector('img');
-
-    if (isHidden) {
-        // Obracamy ikonę "w prawo"
-        iconImg.style.transform = 'rotate(180deg)';
-        toggleEditorButton.title = "Pokaż edytor";
-    } else {
-        // Obracamy ikonę "w lewo"
-        iconImg.style.transform = 'rotate(0deg)';
-        toggleEditorButton.title = "Ukryj edytor";
-    }
+    toggleEditorButton.classList.toggle('is-collapsed', isHidden);
+    toggleEditorButton.title = isHidden ? "Pokaż edytor" : "Ukryj edytor";
 
     if (editorInstance) editorInstance.layout();
 });
+
+// Przywróć zapisaną szerokość edytora
+const savedEditorWidth = localStorage.getItem('editor-width');
+if (savedEditorWidth) {
+    editorPanel.style.width = savedEditorWidth;
+}
 
 // --- 6. Logika Resizera ---
 let isDragging = false;
@@ -117,9 +112,7 @@ function findSnapPoint(percent) {
 resizer.addEventListener('mousedown', (e) => {
     isDragging = true;
     resizer.classList.add('is-dragging');
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    previewFrame.style.pointerEvents = 'none';
+    document.body.classList.add('is-resizing');
     rulerIndicator.classList.add('active');
     bottomRuler.classList.add('active');
     e.preventDefault();
@@ -129,12 +122,11 @@ document.addEventListener('mouseup', () => {
     if (isDragging) {
         isDragging = false;
         resizer.classList.remove('is-dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        previewFrame.style.pointerEvents = 'auto';
+        document.body.classList.remove('is-resizing');
         rulerIndicator.classList.remove('active');
         bottomRuler.classList.remove('active');
         if (editorInstance) editorInstance.layout();
+        localStorage.setItem('editor-width', editorPanel.style.width);
         updateStatus('Gotowy');
     }
 });
@@ -173,7 +165,7 @@ document.addEventListener('mousemove', (e) => {
 });
 
 // --- KONFIGURACJA MONACO EDITOR ---
-require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.0/min/vs' } });
 
 require(["vs/editor/editor.main"], function () {
 
@@ -183,7 +175,11 @@ require(["vs/editor/editor.main"], function () {
         target: monaco.languages.typescript.ScriptTarget.ES2015
     });
 
-    const startMonacoTheme = document.documentElement.getAttribute('theme') === 'dark' ? 'vs-dark' : 'vs';
+    if (typeof window.defineMonacoThemes === 'function') {
+        window.defineMonacoThemes();
+    }
+
+    const startMonacoTheme = document.documentElement.getAttribute('theme') === 'dark' ? 'terminal-dark' : 'terminal-light';
 
     const monacoSettings = {
         theme: startMonacoTheme,
@@ -201,8 +197,99 @@ require(["vs/editor/editor.main"], function () {
         automaticLayout: true,
         padding: { top: 16, bottom: 16 },
         roundedSelection: true,
+        quickSuggestions: { other: true, comments: false, strings: true },
+        suggestOnTriggerCharacters: true,
+        snippetSuggestions: 'top',
         scrollbar: { useShadows: false, verticalScrollbarSize: 10 }
     };
+
+    // Podpowiedzi React / JSX (uzupełniają podpowiedzi HTML/CSS/JS z monaco-kit)
+    monaco.languages.registerCompletionItemProvider('javascript', {
+        provideCompletionItems: (model, position) => {
+            const word = model.getWordUntilPosition(position);
+            const range = {
+                startLineNumber: position.lineNumber,
+                endLineNumber: position.lineNumber,
+                startColumn: word.startColumn,
+                endColumn: word.endColumn
+            };
+
+            const snippets = [
+                {
+                    label: 'rafc',
+                    detail: 'React App Component',
+                    insertText: 'function App() {\n\tconst [${1:state}, set${1/(.*)/${1:/capitalize}/}] = useState(${2:0});\n\n\treturn (\n\t\t<div className="${3:p-4}">\n\t\t\t$0\n\t\t</div>\n\t);\n}',
+                    documentation: 'Tworzy główny komponent function App()'
+                },
+                {
+                    label: 'useState',
+                    detail: 'React Hook',
+                    insertText: 'const [${1:state}, set${1/(.*)/${1:/capitalize}/}] = useState(${2:initialValue});',
+                    documentation: 'React useState hook'
+                },
+                {
+                    label: 'useEffect',
+                    detail: 'React Hook',
+                    insertText: 'useEffect(() => {\n\t$1\n}, [${2}]);',
+                    documentation: 'React useEffect hook'
+                },
+                {
+                    label: 'useRef',
+                    detail: 'React Hook',
+                    insertText: 'const ${1:ref} = useRef(${2:null});',
+                    documentation: 'React useRef hook'
+                },
+                {
+                    label: 'useMemo',
+                    detail: 'React Hook',
+                    insertText: 'const ${1:memoized} = useMemo(() => ${2:compute}, [${3}]);',
+                    documentation: 'React useMemo hook'
+                },
+                {
+                    label: 'useCallback',
+                    detail: 'React Hook',
+                    insertText: 'const ${1:handler} = useCallback((${2}) => {\n\t$3\n}, [${4}]);',
+                    documentation: 'React useCallback hook'
+                },
+                {
+                    label: 'className',
+                    detail: 'JSX attribute',
+                    insertText: 'className="$1"',
+                    documentation: 'Atrybut className w JSX'
+                },
+                {
+                    label: 'onClick',
+                    detail: 'JSX event',
+                    insertText: 'onClick={() => $1}',
+                    documentation: 'Obsługa zdarzenia onClick w JSX'
+                },
+                {
+                    label: 'onChange',
+                    detail: 'JSX event',
+                    insertText: 'onChange={(e) => $1}',
+                    documentation: 'Obsługa zdarzenia onChange w JSX'
+                },
+                {
+                    label: 'map',
+                    detail: 'JSX list render',
+                    insertText: '{${1:items}.map((${2:item}, ${3:index}) => (\n\t<div key={${3:index}}>$0</div>\n))}',
+                    documentation: 'Renderowanie listy elementów w JSX'
+                }
+            ];
+
+            return {
+                suggestions: snippets.map((s) => ({
+                    label: s.label,
+                    kind: monaco.languages.CompletionItemKind.Snippet,
+                    detail: s.detail,
+                    documentation: s.documentation,
+                    insertText: s.insertText,
+                    insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                    range
+                }))
+            };
+        }
+    });
 
     // Sprawdź czy jest zapisany kod w localStorage
     const savedCode = localStorage.getItem('editor-content');
@@ -213,6 +300,21 @@ require(["vs/editor/editor.main"], function () {
         ...monacoSettings
     });
 
+    const registerEditorWithSettings = (editor) => {
+        if (window.MonacoEditorSettings && typeof window.MonacoEditorSettings.init === 'function') {
+            window.MonacoEditorSettings.init(editor);
+        } else {
+            const waitForSettings = setInterval(() => {
+                if (window.MonacoEditorSettings && typeof window.MonacoEditorSettings.init === 'function') {
+                    clearInterval(waitForSettings);
+                    window.MonacoEditorSettings.init(editor);
+                }
+            }, 50);
+            setTimeout(() => clearInterval(waitForSettings), 10000);
+        }
+    };
+    registerEditorWithSettings(editorInstance);
+
     const currentTheme = localStorage.getItem('app-theme') || 'dark';
     setTheme(currentTheme);
 
@@ -222,35 +324,92 @@ require(["vs/editor/editor.main"], function () {
 
     editorInstance.onDidChangeModelContent(() => {
         updateStatus('Analiza...');
-        statusIndicator.style.color = "var(--highlight-color)";
+        statusIndicator.classList.add('status-analyzing');
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(handleContentChange, 800);
+    });
+
+    // Skróty klawiszowe: Ctrl+S (uruchom teraz) i Ctrl+Shift+F (formatuj)
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        clearTimeout(debounceTimer);
+        handleContentChange();
+    });
+
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
+        editorInstance.getAction('editor.action.formatDocument')?.run();
     });
 
     handleContentChange();
 });
 
+// Kopiowanie kodu i ręczne odświeżenie podglądu
+const copyCodeBtn = document.getElementById('copyCodeBtn');
+if (copyCodeBtn) {
+    copyCodeBtn.addEventListener('click', () => {
+        if (!editorInstance) return;
+        navigator.clipboard.writeText(editorInstance.getValue()).then(() => {
+            updateStatus('Skopiowano!');
+            setTimeout(() => updateStatus('Gotowy'), 1500);
+        });
+    });
+}
+
+const refreshPreviewBtn = document.getElementById('refreshPreviewBtn');
+if (refreshPreviewBtn) {
+    refreshPreviewBtn.addEventListener('click', () => {
+        if (editorInstance) handleContentChange();
+    });
+}
+
 // --- OBSŁUGA MOTYWU ---
 const themeToggleBtn = document.getElementById('themeToggleBtn');
+
+function applyMonacoTheme(themeName) {
+    const monacoTheme = themeName === 'dark' ? 'terminal-dark' : 'terminal-light';
+    if (typeof monaco !== 'undefined' && monaco.editor) {
+        if (typeof window.defineMonacoThemes === 'function') {
+            window.defineMonacoThemes();
+            monaco.editor.setTheme(monacoTheme);
+        } else {
+            monaco.editor.setTheme(themeName === 'dark' ? 'vs-dark' : 'vs');
+            const waitForThemes = setInterval(() => {
+                if (typeof window.defineMonacoThemes === 'function') {
+                    clearInterval(waitForThemes);
+                    window.defineMonacoThemes();
+                    const active = document.documentElement.getAttribute('theme') === 'dark' ? 'terminal-dark' : 'terminal-light';
+                    monaco.editor.setTheme(active);
+                }
+            }, 50);
+            setTimeout(() => clearInterval(waitForThemes), 10000);
+        }
+    }
+}
 
 function setTheme(themeName) {
     document.documentElement.setAttribute('theme', themeName);
     localStorage.setItem('app-theme', themeName);
+    localStorage.setItem('cyber-refactor-theme', themeName);
 
     const iconName = themeName === 'dark' ? 'sun' : 'moon';
     themeToggleBtn.innerHTML = `<i data-lucide="${iconName}" width="14"></i>`;
     lucide.createIcons();
 
-    if (typeof monaco !== 'undefined' && monaco.editor) {
-        const monacoTheme = themeName === 'dark' ? 'vs-dark' : 'vs';
-        monaco.editor.setTheme(monacoTheme);
-    }
+    applyMonacoTheme(themeName);
     if (editorInstance) handleContentChange();
 }
 
-themeToggleBtn.addEventListener('click', () => {
+themeToggleBtn.addEventListener('click', (e) => {
+    e.stopImmediatePropagation();
+    document.documentElement.classList.add('theme-switching');
+
     const current = document.documentElement.getAttribute('theme');
     setTheme(current === 'dark' ? 'light' : 'dark');
+
+    window.getComputedStyle(document.documentElement).cssText;
+
+    setTimeout(() => {
+        document.documentElement.classList.remove('theme-switching');
+    }, 50);
 });
 
 // --- RESET Z WŁASNYM POTWIERDZENIEM ---
@@ -297,7 +456,10 @@ function handleContentChange() {
     }
 
     updateStatus('Gotowy');
-    statusIndicator.style.color = "var(--text-muted)";
+    statusIndicator.classList.remove('status-analyzing', 'status-error');
+    if (typeof monaco !== 'undefined' && model) {
+        monaco.editor.setModelMarkers(model, 'live-preview', []);
+    }
 
     if (detection.mode === 'javascript') {
         languageLabel.textContent = "JSX / React";
@@ -313,21 +475,7 @@ function handleContentChange() {
 
 function createIframeContent(userCode, detection) {
     const currentTheme = document.documentElement.getAttribute('theme') || 'dark';
-    const mainStyles = document.getElementById('main-styles') ? document.getElementById('main-styles').innerHTML : '';
-    const themeStyles = `
-                ${mainStyles}
-                body { 
-                    font-family: "JetBrains Mono", sans-serif; 
-                    background-color: var(--bg); 
-                    color: var(--text-color);
-                    transition: background-color 0.3s ease, color 0.3s ease;
-                    margin: 0; min-height: 100vh;
-                }
-                #root { min-height: 100vh; display: flex; flex-direction: column; }
-                ::-webkit-scrollbar { width: 8px; height: 8px; }
-                ::-webkit-scrollbar-track { background: var(--bg); }
-                ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
-            `;
+    const styleHref = new URL('style.css', window.location.href).href;
 
     if (detection.type === 'full') return userCode;
 
@@ -338,7 +486,7 @@ function createIframeContent(userCode, detection) {
                 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.min.js"><\/script>
                 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"><\/script>
                 <script src="https://cdn.tailwindcss.com"><\/script>
-                <style>${themeStyles}</style>
+                <link rel="stylesheet" href="${styleHref}">
             `;
 
     const escapedCode = userCode.replace(/<\/script>/g, '<\\/script>');
@@ -346,12 +494,19 @@ function createIframeContent(userCode, detection) {
             <!DOCTYPE html>
             <html lang="pl" theme="${currentTheme}">
             <head>${headContent}</head>
-            <body>
+            <body class="preview-iframe-body">
                 <div id="root"></div>
                 <script type="text/plain" id="user-source">${escapedCode}<\/script>
                 <script>
                     window.require = function(m) { if (m === 'react') return window.React; if (m === 'react-dom') return window.ReactDOM; return window[m] || {}; };
                     window.exports = {}; window.module = { exports: window.exports };
+                    window.onerror = function(msg, src, line, col) {
+                        window.parent.postMessage({ type: 'ERROR', message: msg, line: line, column: col }, '*');
+                        return true;
+                    };
+                    window.onunhandledrejection = function(e) {
+                        window.parent.postMessage({ type: 'ERROR', message: String(e.reason || 'Unhandled Promise Rejection') }, '*');
+                    };
                     window.onload = function() {
                         try {
                             const code = Babel.transform(document.getElementById('user-source').textContent, { presets: ['react', 'env'] }).code;
@@ -364,42 +519,20 @@ function createIframeContent(userCode, detection) {
                                 window.parent.postMessage({ type: 'SUCCESS' }, '*');
                             } else {
                                 root.render(
-                                    React.createElement('div', {
-                                        style: {
-                                            display: 'flex',
-                                            justifyContent: 'center',
-                                            alignItems: 'center',
-                                            flex: 1,
-                                            height: '100%',
-                                            color: 'var(--text-muted)',
-                                            fontSize: '0.9rem',
-                                            flexDirection: 'column',
-                                            gap: '10px',
-                                            textAlign: 'center'
-                                        }
-                                    }, 
-                                    [
-                                        React.createElement('div', {key: 1, style: { fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--text-color)' }}, "Brak komponentu App"),
-                                        React.createElement('div', {key: 2}, [
+                                    React.createElement('div', { className: 'empty-app-state' }, [
+                                        React.createElement('div', { key: 1, className: 'empty-app-title' }, "Brak komponentu App"),
+                                        React.createElement('div', { key: 2 }, [
                                             "Zdefiniuj ",
-                                            React.createElement('span', {
-                                                key: 'highlight', 
-                                                style: { 
-                                                    backgroundColor: 'var(--card-bg)', 
-                                                    color: 'var(--text-color)',
-                                                    fontFamily: 'monospace',
-                                                    padding: '2px 6px',
-                                                    borderRadius: '4px',
-                                                    border: '1px solid var(--border-color)',
-                                                    fontWeight: 'bold'
-                                                }
-                                            }, "function App()"),
+                                            React.createElement('span', { key: 'highlight', className: 'empty-app-code' }, "function App()"),
                                             " aby zobaczyć wynik."
                                         ])
                                     ])
                                 );
                             }
-                        } catch (err) { window.parent.postMessage({ type: 'ERROR', message: err.toString() }, '*'); }
+                        } catch (err) {
+                            const loc = err && err.loc ? { line: err.loc.line, column: err.loc.column + 1 } : {};
+                            window.parent.postMessage({ type: 'ERROR', message: err.toString(), line: loc.line, column: loc.column }, '*');
+                        }
                     };
                 <\/script>
             </body>
@@ -408,17 +541,65 @@ function createIframeContent(userCode, detection) {
 }
 
 function updatePreview(code, detection) {
-    errorContainer.style.display = 'none';
+    errorContainer.classList.remove('visible');
     previewFrame.srcdoc = createIframeContent(code, detection);
+}
+
+let lastErrorLine = null;
+
+const closeErrorBtn = document.getElementById('closeErrorBtn');
+if (closeErrorBtn) {
+    closeErrorBtn.addEventListener('click', () => {
+        errorContainer.classList.remove('visible');
+    });
+}
+
+errorMessage.addEventListener('click', () => {
+    if (editorInstance && lastErrorLine) {
+        editorInstance.revealLineInCenter(lastErrorLine);
+        editorInstance.setPosition({ lineNumber: lastErrorLine, column: 1 });
+        editorInstance.focus();
+    }
+});
+
+function parseErrorLocation(data) {
+    if (data.line) return { line: data.line, column: data.column || 1 };
+    const match = String(data.message || '').match(/\((\d+):(\d+)\)/);
+    if (match) return { line: parseInt(match[1], 10), column: parseInt(match[2], 10) };
+    return null;
 }
 
 window.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'ERROR') {
         errorMessage.textContent = event.data.message;
-        errorContainer.style.display = 'block';
+        errorContainer.classList.add('visible');
+        updateStatus('Błąd');
+        statusIndicator.classList.remove('status-analyzing');
+        statusIndicator.classList.add('status-error');
+
+        const loc = parseErrorLocation(event.data);
+        lastErrorLine = loc ? loc.line : null;
+
+        if (editorInstance && typeof monaco !== 'undefined' && loc) {
+            const model = editorInstance.getModel();
+            if (model) {
+                const safeLine = Math.min(Math.max(1, loc.line), model.getLineCount());
+                monaco.editor.setModelMarkers(model, 'live-preview', [{
+                    severity: monaco.MarkerSeverity.Error,
+                    message: event.data.message,
+                    startLineNumber: safeLine,
+                    startColumn: loc.column || 1,
+                    endLineNumber: safeLine,
+                    endColumn: model.getLineMaxColumn(safeLine)
+                }]);
+            }
+        }
     }
     // Obsługa potwierdzenia wykonania (Toast)
     if (event.data && event.data.type === 'SUCCESS') {
+        lastErrorLine = null;
+        errorContainer.classList.remove('visible');
+        statusIndicator.classList.remove('status-error');
         showToast();
     }
 });
