@@ -475,7 +475,62 @@ function handleContentChange() {
 
 function createIframeContent(userCode, detection) {
     const currentTheme = document.documentElement.getAttribute('theme') || 'dark';
-    const styleHref = new URL('style.css', window.location.href).href;
+    const rootStyle = getComputedStyle(document.documentElement);
+    const v = (name, fallback) => rootStyle.getPropertyValue(name).trim() || fallback;
+
+    const iframeCss = `
+        :root {
+            --bg: ${v('--bg', '#121212')};
+            --text-color: ${v('--text-color', '#ffffff')};
+            --text-muted: ${v('--text-muted', '#8d8d8d')};
+            --card-bg: ${v('--card-bg', '#1a1a1a')};
+            --border-color: ${v('--border-color', '#242424')};
+            --highlight-color: ${v('--highlight-color', '#ff7300')};
+        }
+        body.preview-iframe-body {
+            font-family: "JetBrains Mono", sans-serif;
+            background-color: var(--bg);
+            color: var(--text-color);
+            transition: background-color 0.3s ease, color 0.3s ease;
+            margin: 0;
+            min-height: 100vh;
+            overflow: auto;
+        }
+        body.preview-iframe-body #root {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .empty-app-state {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            height: 100%;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            flex-direction: column;
+            gap: 10px;
+            text-align: center;
+        }
+        .empty-app-title {
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: var(--text-color);
+        }
+        .empty-app-code {
+            background-color: var(--card-bg);
+            color: var(--text-color);
+            font-family: monospace;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            font-weight: bold;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+    `;
 
     if (detection.type === 'full') return userCode;
 
@@ -486,7 +541,7 @@ function createIframeContent(userCode, detection) {
                 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.min.js"><\/script>
                 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"><\/script>
                 <script src="https://cdn.tailwindcss.com"><\/script>
-                <link rel="stylesheet" href="${styleHref}">
+                <style>${iframeCss}</style>
             `;
 
     const escapedCode = userCode.replace(/<\/script>/g, '<\\/script>');
