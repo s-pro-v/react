@@ -7,8 +7,6 @@ const INITIAL_CODE = `import React, { useState } from 'react';
 // Edytor wykrywa tryb automatycznie!
 // 1. React: Zostaw 'function App'
 // 2. Czysty HTML: Zacznij od <!DOCTYPE html>
-
-
 `;
 
 // Referencje do elementów DOM
